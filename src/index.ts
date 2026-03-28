@@ -61,6 +61,8 @@ import {
 import { startSchedulerLoop } from './task-scheduler.js';
 import { Channel, NewMessage, RegisteredGroup } from './types.js';
 import { logger } from './logger.js';
+import { DASHBOARD_AUTH_TOKEN, DASHBOARD_PORT } from './config.js';
+import { startDashboardServer } from './dashboard/server.js';
 
 // Re-export for backwards compatibility during refactor
 export { escapeXml, formatMessages } from './router.js';
@@ -535,6 +537,7 @@ async function main(): Promise<void> {
   // Graceful shutdown handlers
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Shutdown signal received');
+    dashboardServer.close();
     await queue.shutdown(10000);
     for (const ch of channels) await ch.disconnect();
     process.exit(0);
@@ -644,6 +647,32 @@ async function main(): Promise<void> {
     logger.fatal('No channels connected');
     process.exit(1);
   }
+
+  // Start dashboard server
+  const dashboardServer = startDashboardServer(DASHBOARD_PORT, DASHBOARD_AUTH_TOKEN, {
+    getRegisteredGroups: () => registeredGroups,
+    getGroupQueueState: () => queue.getState(),
+    enqueuePrompt: (chatJid, text) => {
+      const timestamp = new Date().toISOString();
+      storeMessage({
+        id: `dashboard-${Date.now()}`,
+        chat_jid: chatJid,
+        sender: 'dashboard',
+        sender_name: 'Dashboard',
+        content: text,
+        timestamp,
+        is_from_me: true,
+      });
+      const formatted = formatMessages(
+        [{ id: `dashboard-${Date.now()}`, chat_jid: chatJid, sender: 'dashboard', sender_name: 'Dashboard', content: text, timestamp }],
+        TIMEZONE,
+      );
+      if (!queue.sendMessage(chatJid, formatted)) {
+        queue.enqueueMessageCheck(chatJid);
+      }
+    },
+    cancelContainer: (chatJid) => queue.killContainer(chatJid),
+  });
 
   // Start subsystems (independently of connection handler)
   startSchedulerLoop({

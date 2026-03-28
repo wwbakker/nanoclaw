@@ -91,3 +91,12 @@ function resolveConfigTimezone(): string {
   return 'UTC';
 }
 export const TIMEZONE = resolveConfigTimezone();
+
+// Dashboard configuration
+const dashboardEnv = readEnvFile(['DASHBOARD_PORT', 'DASHBOARD_AUTH_TOKEN']);
+export const DASHBOARD_PORT = parseInt(
+  process.env.DASHBOARD_PORT || dashboardEnv.DASHBOARD_PORT || '8770',
+  10,
+);
+export const DASHBOARD_AUTH_TOKEN =
+  process.env.DASHBOARD_AUTH_TOKEN || dashboardEnv.DASHBOARD_AUTH_TOKEN || null;

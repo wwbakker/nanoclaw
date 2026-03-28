@@ -344,6 +344,37 @@ export class GroupQueue {
     }
   }
 
+  /** Returns a serializable snapshot of all tracked groups for the dashboard API. */
+  getState(): Array<{
+    groupJid: string;
+    active: boolean;
+    idleWaiting: boolean;
+    containerName: string | null;
+    pendingMessages: boolean;
+    pendingTasks: number;
+  }> {
+    const result = [];
+    for (const [jid, state] of this.groups) {
+      result.push({
+        groupJid: jid,
+        active: state.active,
+        idleWaiting: state.idleWaiting,
+        containerName: state.containerName,
+        pendingMessages: state.pendingMessages,
+        pendingTasks: state.pendingTasks.length,
+      });
+    }
+    return result;
+  }
+
+  /** Sends SIGTERM to the running container for a group. Returns true if a signal was sent. */
+  killContainer(groupJid: string): boolean {
+    const state = this.groups.get(groupJid);
+    if (!state?.process || state.process.killed) return false;
+    state.process.kill('SIGTERM');
+    return true;
+  }
+
   async shutdown(_gracePeriodMs: number): Promise<void> {
     this.shuttingDown = true;
 
