@@ -109,10 +109,20 @@ async function readStdin(): Promise<string> {
 const OUTPUT_START_MARKER = '---NANOCLAW_OUTPUT_START---';
 const OUTPUT_END_MARKER = '---NANOCLAW_OUTPUT_END---';
 
+// Dashboard observability markers (parsed by host for live event streaming)
+const EVENT_START_MARKER = '---NANOCLAW_EVENT_START---';
+const EVENT_END_MARKER = '---NANOCLAW_EVENT_END---';
+
 function writeOutput(output: ContainerOutput): void {
   console.log(OUTPUT_START_MARKER);
   console.log(JSON.stringify(output));
   console.log(OUTPUT_END_MARKER);
+}
+
+function writeEvent(event: { type: string; [key: string]: unknown }): void {
+  console.log(EVENT_START_MARKER);
+  console.log(JSON.stringify(event));
+  console.log(EVENT_END_MARKER);
 }
 
 function log(message: string): void {
@@ -437,6 +447,25 @@ async function runQuery(
 
     if (message.type === 'assistant' && 'uuid' in message) {
       lastAssistantUuid = (message as { uuid: string }).uuid;
+    }
+
+    // Emit dashboard observability events for thinking, tool use, and text blocks
+    if (message.type === 'assistant' && 'message' in message) {
+      const content = (message as { message?: { content?: Array<Record<string, unknown>> } }).message?.content;
+      if (Array.isArray(content)) {
+        for (const block of content) {
+          if (block.type === 'thinking' && typeof block.text === 'string') {
+            writeEvent({ type: 'thinking', text: (block.text as string).slice(0, 2000) });
+          } else if (block.type === 'tool_use' && typeof block.name === 'string') {
+            writeEvent({ type: 'tool_use', name: block.name, input: (block.input ?? {}) as Record<string, unknown> });
+          } else if (block.type === 'tool_result') {
+            const output = typeof block.text === 'string' ? block.text : typeof block.content === 'string' ? block.content : '';
+            writeEvent({ type: 'tool_result', name: (block.name as string) || '', output: output.slice(0, 1000), is_error: !!block.is_error });
+          } else if (block.type === 'text' && typeof block.text === 'string') {
+            writeEvent({ type: 'text', text: (block.text as string).slice(0, 2000) });
+          }
+        }
+      }
     }
 
     if (message.type === 'system' && message.subtype === 'init') {

@@ -5,12 +5,9 @@ import { readEnvFile } from './env.js';
 import { isValidTimezone } from './timezone.js';
 
 // Read config values from .env (falls back to process.env).
-const envConfig = readEnvFile([
-  'ASSISTANT_NAME',
-  'ASSISTANT_HAS_OWN_NUMBER',
-  'ONECLI_URL',
-  'TZ',
-]);
+// Secrets (API keys, tokens) are NOT read here — they are loaded only
+// by the credential proxy (credential-proxy.ts), never exposed to containers.
+const envConfig = readEnvFile(['ASSISTANT_NAME', 'ASSISTANT_HAS_OWN_NUMBER']);
 
 export const ASSISTANT_NAME =
   process.env.ASSISTANT_NAME || envConfig.ASSISTANT_NAME || 'Andy';
@@ -51,8 +48,10 @@ export const CONTAINER_MAX_OUTPUT_SIZE = parseInt(
   process.env.CONTAINER_MAX_OUTPUT_SIZE || '10485760',
   10,
 ); // 10MB default
-export const ONECLI_URL =
-  process.env.ONECLI_URL || envConfig.ONECLI_URL || 'http://localhost:10254';
+export const CREDENTIAL_PROXY_PORT = parseInt(
+  process.env.CREDENTIAL_PROXY_PORT || '3001',
+  10,
+);
 export const IPC_POLL_INTERVAL = 1000;
 export const IDLE_TIMEOUT = parseInt(process.env.IDLE_TIMEOUT || '1800000', 10); // 30min default — how long to keep container alive after last result
 export const MAX_CONCURRENT_CONTAINERS = Math.max(
@@ -82,7 +81,6 @@ export const TRIGGER_PATTERN = buildTriggerPattern(DEFAULT_TRIGGER);
 function resolveConfigTimezone(): string {
   const candidates = [
     process.env.TZ,
-    envConfig.TZ,
     Intl.DateTimeFormat().resolvedOptions().timeZone,
   ];
   for (const tz of candidates) {
@@ -91,3 +89,12 @@ function resolveConfigTimezone(): string {
   return 'UTC';
 }
 export const TIMEZONE = resolveConfigTimezone();
+
+// Dashboard configuration
+const dashboardEnv = readEnvFile(['DASHBOARD_PORT', 'DASHBOARD_AUTH_TOKEN']);
+export const DASHBOARD_PORT = parseInt(
+  process.env.DASHBOARD_PORT || dashboardEnv.DASHBOARD_PORT || '8770',
+  10,
+);
+export const DASHBOARD_AUTH_TOKEN =
+  process.env.DASHBOARD_AUTH_TOKEN || dashboardEnv.DASHBOARD_AUTH_TOKEN || null;

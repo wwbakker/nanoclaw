@@ -1,18 +1,17 @@
 import fs from 'fs';
 import path from 'path';
 
-import { OneCLI } from '@onecli-sh/sdk';
-
 import {
   ASSISTANT_NAME,
+  CREDENTIAL_PROXY_PORT,
   DEFAULT_TRIGGER,
   getTriggerPattern,
   GROUPS_DIR,
   IDLE_TIMEOUT,
-  ONECLI_URL,
   POLL_INTERVAL,
   TIMEZONE,
 } from './config.js';
+import { startCredentialProxy } from './credential-proxy.js';
 import './channels/index.js';
 import {
   getChannelFactory,
@@ -27,6 +26,7 @@ import {
 import {
   cleanupOrphans,
   ensureContainerRuntimeRunning,
+  PROXY_BIND_HOST,
 } from './container-runtime.js';
 import {
   getAllChats,
@@ -61,6 +61,9 @@ import {
 import { startSchedulerLoop } from './task-scheduler.js';
 import { Channel, NewMessage, RegisteredGroup } from './types.js';
 import { logger } from './logger.js';
+import { DASHBOARD_AUTH_TOKEN, DASHBOARD_PORT } from './config.js';
+import { startDashboardServer } from './dashboard/server.js';
+import { emitDashboardEvent } from './dashboard/events.js';
 
 // Re-export for backwards compatibility during refactor
 export { escapeXml, formatMessages } from './router.js';
@@ -73,27 +76,6 @@ let messageLoopRunning = false;
 
 const channels: Channel[] = [];
 const queue = new GroupQueue();
-
-const onecli = new OneCLI({ url: ONECLI_URL });
-
-function ensureOneCLIAgent(jid: string, group: RegisteredGroup): void {
-  if (group.isMain) return;
-  const identifier = group.folder.toLowerCase().replace(/_/g, '-');
-  onecli.ensureAgent({ name: group.name, identifier }).then(
-    (res) => {
-      logger.info(
-        { jid, identifier, created: res.created },
-        'OneCLI agent ensured',
-      );
-    },
-    (err) => {
-      logger.debug(
-        { jid, identifier, err: String(err) },
-        'OneCLI agent ensure skipped',
-      );
-    },
-  );
-}
 
 function loadState(): void {
   lastTimestamp = getRouterState('last_timestamp') || '';
@@ -155,9 +137,6 @@ function registerGroup(jid: string, group: RegisteredGroup): void {
     }
   }
 
-  // Ensure a corresponding OneCLI agent exists (best-effort, non-blocking)
-  ensureOneCLIAgent(jid, group);
-
   logger.info(
     { jid, name: group.name, folder: group.folder },
     'Group registered',
@@ -197,11 +176,7 @@ async function processGroupMessages(chatJid: string): Promise<boolean> {
   const group = registeredGroups[chatJid];
   if (!group) return true;
 
-  const channel = findChannel(channels, chatJid);
-  if (!channel) {
-    logger.warn({ chatJid }, 'No channel owns JID, skipping messages');
-    return true;
-  }
+  const channel = findChannel(channels, chatJid); // null in dashboard-only mode
 
   const isMainGroup = group.isMain === true;
 
@@ -254,7 +229,7 @@ async function processGroupMessages(chatJid: string): Promise<boolean> {
     }, IDLE_TIMEOUT);
   };
 
-  await channel.setTyping?.(chatJid, true);
+  await channel?.setTyping?.(chatJid, true);
   let hadError = false;
   let outputSentToUser = false;
 
@@ -269,7 +244,7 @@ async function processGroupMessages(chatJid: string): Promise<boolean> {
       const text = raw.replace(/<internal>[\s\S]*?<\/internal>/g, '').trim();
       logger.info({ group: group.name }, `Agent output: ${raw.length} chars`);
       if (text) {
-        await channel.sendMessage(chatJid, text);
+        await channel?.sendMessage(chatJid, text);
         outputSentToUser = true;
       }
       // Only reset idle timer on actual results, not session-update markers (result: null)
@@ -285,7 +260,7 @@ async function processGroupMessages(chatJid: string): Promise<boolean> {
     }
   });
 
-  await channel.setTyping?.(chatJid, false);
+  await channel?.setTyping?.(chatJid, false);
   if (idleTimer) clearTimeout(idleTimer);
 
   if (output === 'error' || hadError) {
@@ -433,11 +408,7 @@ async function startMessageLoop(): Promise<void> {
           const group = registeredGroups[chatJid];
           if (!group) continue;
 
-          const channel = findChannel(channels, chatJid);
-          if (!channel) {
-            logger.warn({ chatJid }, 'No channel owns JID, skipping messages');
-            continue;
-          }
+          const channel = findChannel(channels, chatJid); // null in dashboard-only mode
 
           const isMainGroup = group.isMain === true;
           const needsTrigger = !isMainGroup && group.requiresTrigger !== false;
@@ -478,8 +449,8 @@ async function startMessageLoop(): Promise<void> {
             saveState();
             // Show typing indicator while the container processes the piped message
             channel
-              .setTyping?.(chatJid, true)
-              ?.catch((err) =>
+              ?.setTyping?.(chatJid, true)
+              ?.catch((err: unknown) =>
                 logger.warn({ chatJid, err }, 'Failed to set typing indicator'),
               );
           } else {
@@ -523,18 +494,19 @@ async function main(): Promise<void> {
   initDatabase();
   logger.info('Database initialized');
   loadState();
-
-  // Ensure OneCLI agents exist for all registered groups.
-  // Recovers from missed creates (e.g. OneCLI was down at registration time).
-  for (const [jid, group] of Object.entries(registeredGroups)) {
-    ensureOneCLIAgent(jid, group);
-  }
-
   restoreRemoteControl();
+
+  // Start credential proxy (containers route API calls through this)
+  const proxyServer = await startCredentialProxy(
+    CREDENTIAL_PROXY_PORT,
+    PROXY_BIND_HOST,
+  );
 
   // Graceful shutdown handlers
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Shutdown signal received');
+    dashboardServer.close();
+    proxyServer.close();
     await queue.shutdown(10000);
     for (const ch of channels) await ch.disconnect();
     process.exit(0);
@@ -641,9 +613,58 @@ async function main(): Promise<void> {
     await channel.connect();
   }
   if (channels.length === 0) {
-    logger.fatal('No channels connected');
-    process.exit(1);
+    logger.warn('No channels connected — dashboard-only mode');
   }
+
+  // Start dashboard server
+  const dashboardServer = startDashboardServer(
+    DASHBOARD_PORT,
+    DASHBOARD_AUTH_TOKEN,
+    {
+      getRegisteredGroups: () => registeredGroups,
+      getGroupQueueState: () => queue.getState(),
+      enqueuePrompt: (chatJid, text) => {
+        const timestamp = new Date().toISOString();
+        // Ensure chat record exists (FK constraint on messages table)
+        storeChatMetadata(chatJid, timestamp, 'Dashboard', 'dashboard');
+        storeMessage({
+          id: `dashboard-${Date.now()}`,
+          chat_jid: chatJid,
+          sender: 'dashboard',
+          sender_name: 'Dashboard',
+          content: text,
+          timestamp,
+          is_from_me: true,
+        });
+        const formatted = formatMessages(
+          [
+            {
+              id: `dashboard-${Date.now()}`,
+              chat_jid: chatJid,
+              sender: 'dashboard',
+              sender_name: 'Dashboard',
+              content: text,
+              timestamp,
+            },
+          ],
+          TIMEZONE,
+        );
+        const group = registeredGroups[chatJid];
+        emitDashboardEvent({
+          type: 'prompt:sent',
+          group: group?.folder ?? chatJid,
+          groupName: group?.name ?? chatJid,
+          chatJid,
+          timestamp,
+          data: { text },
+        });
+        if (!queue.sendMessage(chatJid, formatted)) {
+          queue.enqueueMessageCheck(chatJid);
+        }
+      },
+      cancelContainer: (chatJid) => queue.killContainer(chatJid),
+    },
+  );
 
   // Start subsystems (independently of connection handler)
   startSchedulerLoop({

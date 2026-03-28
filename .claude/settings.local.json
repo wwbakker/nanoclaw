@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find /Users/wessel/Repos/personal/nanoclaw/src -type f -name *.ts)",
+      "Bash(grep -E \"\\\\.\\(ts|js\\)$\")",
+      "Bash(find /Users/wessel/Repos/personal/nanoclaw -name \"*.ts\" -type f -exec grep -l \"Channel\\\\|channel\" {})",
+      "Bash(grep -r \"from ''@anthropic-ai/claude-agent-sdk''\" /Users/wessel/Repos/personal/nanoclaw/.claude/worktrees/affectionate-napier/container/agent-runner/src/ -A 5)",
+      "Bash(npm install:*)",
+      "Bash(npx tsc:*)",
+      "Bash(npm run:*)"
+    ]
+  }
+}
