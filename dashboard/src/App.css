@@ -234,6 +234,73 @@ body {
 .event-row.event-container-start,
 .event-row.event-container-end { opacity: 0.6; }
 
+/* Prompt sent */
+.event-row.event-prompt-sent {
+  background: rgba(108, 138, 255, 0.06);
+  border-bottom-color: rgba(108, 138, 255, 0.15);
+}
+.event-row.event-prompt-sent .event-label { color: var(--accent); }
+.prompt-text-content { color: var(--text); font-weight: 500; }
+
+/* Tool use structured display */
+.tool-use-content {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.tool-name {
+  color: var(--accent);
+  font-weight: 600;
+  font-family: monospace;
+  font-size: 12px;
+  background: rgba(108, 138, 255, 0.1);
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+
+.tool-params {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tool-param {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.tool-param-key {
+  color: var(--text-muted);
+  font-family: monospace;
+  font-size: 11px;
+}
+
+.tool-param-key::after { content: '='; color: var(--border); }
+
+.tool-param-value {
+  color: var(--text);
+  font-family: monospace;
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 0 4px;
+  border-radius: 2px;
+  max-width: 400px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Tool result */
+.tool-result-output {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-left: 6px;
+}
+
 /* Prompt input */
 .prompt-input {
   display: flex;

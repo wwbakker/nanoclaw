@@ -12,7 +12,7 @@ export interface GroupStatus {
 
 export interface DashboardEvent {
   kind: 'event';
-  type: string; // 'container:start' | 'container:end' | 'agent:thinking' | 'agent:tool_use' | 'agent:tool_result' | 'agent:text'
+  type: string; // 'prompt:sent' | 'container:start' | 'container:end' | 'agent:thinking' | 'agent:tool_use' | 'agent:tool_result' | 'agent:text'
   group: string;
   groupName: string;
   chatJid: string;

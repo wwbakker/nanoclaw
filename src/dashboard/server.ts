@@ -134,14 +134,16 @@ export function startDashboardServer(
     if (url.pathname === '/api/prompt' && req.method === 'POST') {
       if (!checkAuth(req, res, authToken)) return;
       try {
-        const body = JSON.parse(await readBody(req));
+        const raw = await readBody(req);
+        const body = JSON.parse(raw);
         if (!body.chatJid || !body.text) {
           jsonResponse(res, 400, { error: 'chatJid and text required' });
           return;
         }
         deps.enqueuePrompt(body.chatJid, body.text);
         jsonResponse(res, 200, { ok: true });
-      } catch {
+      } catch (err) {
+        logger.error({ err }, 'Dashboard prompt parse error');
         jsonResponse(res, 400, { error: 'Invalid JSON' });
       }
       return;
@@ -150,14 +152,16 @@ export function startDashboardServer(
     if (url.pathname === '/api/cancel' && req.method === 'POST') {
       if (!checkAuth(req, res, authToken)) return;
       try {
-        const body = JSON.parse(await readBody(req));
+        const raw = await readBody(req);
+        const body = JSON.parse(raw);
         if (!body.chatJid) {
           jsonResponse(res, 400, { error: 'chatJid required' });
           return;
         }
         const killed = deps.cancelContainer(body.chatJid);
         jsonResponse(res, 200, { ok: true, killed });
-      } catch {
+      } catch (err) {
+        logger.error({ err }, 'Dashboard cancel parse error');
         jsonResponse(res, 400, { error: 'Invalid JSON' });
       }
       return;
