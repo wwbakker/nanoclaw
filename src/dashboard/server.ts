@@ -39,7 +39,11 @@ const MIME_TYPES: Record<string, string> = {
   '.woff': 'font/woff',
 };
 
-function jsonResponse(res: http.ServerResponse, status: number, data: unknown): void {
+function jsonResponse(
+  res: http.ServerResponse,
+  status: number,
+  data: unknown,
+): void {
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(data));
 }
@@ -100,7 +104,10 @@ export function startDashboardServer(
     // CORS for development
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization',
+    );
     if (req.method === 'OPTIONS') {
       res.writeHead(204);
       res.end();
@@ -158,11 +165,16 @@ export function startDashboardServer(
 
     // Static file serving (SPA fallback)
     if (!fs.existsSync(distDir)) {
-      jsonResponse(res, 503, { error: 'Dashboard not built. Run: npm run build:dashboard' });
+      jsonResponse(res, 503, {
+        error: 'Dashboard not built. Run: npm run build:dashboard',
+      });
       return;
     }
 
-    let filePath = path.join(distDir, url.pathname === '/' ? 'index.html' : url.pathname);
+    let filePath = path.join(
+      distDir,
+      url.pathname === '/' ? 'index.html' : url.pathname,
+    );
     if (!fs.existsSync(filePath)) {
       filePath = path.join(distDir, 'index.html'); // SPA fallback
     }
@@ -203,10 +215,12 @@ export function startDashboardServer(
     clients.set(ws, { groupFilter: null });
 
     // Send initial snapshot
-    ws.send(JSON.stringify({
-      kind: 'snapshot',
-      groups: mergeGroupsWithState(deps),
-    }));
+    ws.send(
+      JSON.stringify({
+        kind: 'snapshot',
+        groups: mergeGroupsWithState(deps),
+      }),
+    );
 
     ws.on('message', (data) => {
       try {

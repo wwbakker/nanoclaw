@@ -421,7 +421,10 @@ export async function runContainerAgent(
           .trim();
         eventBuffer = eventBuffer.slice(evtEnd + EVENT_END_MARKER.length);
         try {
-          const evt = JSON.parse(evtJson) as { type: string; [key: string]: unknown };
+          const evt = JSON.parse(evtJson) as {
+            type: string;
+            [key: string]: unknown;
+          };
           emitDashboardEvent({
             type: `agent:${evt.type}`,
             group: group.folder,
@@ -500,7 +503,13 @@ export async function runContainerAgent(
         groupName: group.name,
         chatJid: input.chatJid,
         timestamp: new Date().toISOString(),
-        data: { containerName, exitCode: code, duration, timedOut, hadOutput: hadStreamingOutput },
+        data: {
+          containerName,
+          exitCode: code,
+          duration,
+          timedOut,
+          hadOutput: hadStreamingOutput,
+        },
       });
 
       if (timedOut) {

@@ -649,30 +649,43 @@ async function main(): Promise<void> {
   }
 
   // Start dashboard server
-  const dashboardServer = startDashboardServer(DASHBOARD_PORT, DASHBOARD_AUTH_TOKEN, {
-    getRegisteredGroups: () => registeredGroups,
-    getGroupQueueState: () => queue.getState(),
-    enqueuePrompt: (chatJid, text) => {
-      const timestamp = new Date().toISOString();
-      storeMessage({
-        id: `dashboard-${Date.now()}`,
-        chat_jid: chatJid,
-        sender: 'dashboard',
-        sender_name: 'Dashboard',
-        content: text,
-        timestamp,
-        is_from_me: true,
-      });
-      const formatted = formatMessages(
-        [{ id: `dashboard-${Date.now()}`, chat_jid: chatJid, sender: 'dashboard', sender_name: 'Dashboard', content: text, timestamp }],
-        TIMEZONE,
-      );
-      if (!queue.sendMessage(chatJid, formatted)) {
-        queue.enqueueMessageCheck(chatJid);
-      }
+  const dashboardServer = startDashboardServer(
+    DASHBOARD_PORT,
+    DASHBOARD_AUTH_TOKEN,
+    {
+      getRegisteredGroups: () => registeredGroups,
+      getGroupQueueState: () => queue.getState(),
+      enqueuePrompt: (chatJid, text) => {
+        const timestamp = new Date().toISOString();
+        storeMessage({
+          id: `dashboard-${Date.now()}`,
+          chat_jid: chatJid,
+          sender: 'dashboard',
+          sender_name: 'Dashboard',
+          content: text,
+          timestamp,
+          is_from_me: true,
+        });
+        const formatted = formatMessages(
+          [
+            {
+              id: `dashboard-${Date.now()}`,
+              chat_jid: chatJid,
+              sender: 'dashboard',
+              sender_name: 'Dashboard',
+              content: text,
+              timestamp,
+            },
+          ],
+          TIMEZONE,
+        );
+        if (!queue.sendMessage(chatJid, formatted)) {
+          queue.enqueueMessageCheck(chatJid);
+        }
+      },
+      cancelContainer: (chatJid) => queue.killContainer(chatJid),
     },
-    cancelContainer: (chatJid) => queue.killContainer(chatJid),
-  });
+  );
 
   // Start subsystems (independently of connection handler)
   startSchedulerLoop({
